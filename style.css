@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+/* Minimal custom styles - Tailwind handles most layout */
+:root{--max-width:1200px}
+body{margin:0;background:#f8fafc}
+.container{max-width:var(--max-width);margin-left:auto;margin-right:auto;padding-left:1rem;padding-right:1rem}
+
+/* Improve table word wrap on small screens */
+table{border-collapse:collapse}
+td,th{vertical-align:top}
+
+/* small utility for icon sizing in non-Tailwind contexts */
+.icon{width:20px;height:20px}
+
+/* Accessibility: focus styles for keyboard users */
+:focus{outline:3px solid rgba(59,130,246,0.25);outline-offset:2px}
