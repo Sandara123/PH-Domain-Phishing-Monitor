@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import { Shield, AlertTriangle, Search, RefreshCw, Database, TrendingUp, FileText, Download } from 'lucide-react'
+import React, { useState, useEffect, useRef } from 'react'
+import { Shield, AlertTriangle, Search, RefreshCw, Database, TrendingUp, FileText, Download, CheckCircle2, XCircle } from 'lucide-react'
 import { analyzeDomain, calculateSimilarity } from '../utils'
 import { exportToPDF, exportToCSV, exportToJSON } from '../utils/exportUtils'
 
@@ -10,8 +10,38 @@ const PhishingMonitor = () => {
   const [filterRisk, setFilterRisk] = useState('all')
   const [isScanning, setIsScanning] = useState(false)
   const [stats, setStats] = useState({ total:0, high:0, medium:0, low:0 })
-  const [exportFormat, setExportFormat] = useState('pdf')
   const [showExportMenu, setShowExportMenu] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+  const [toast, setToast] = useState(null)
+  const exportMenuRef = useRef(null)
+
+  // Close export menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target)) {
+        setShowExportMenu(false)
+      }
+    }
+    
+    const handleEscapeKey = (event) => {
+      if (event.key === 'Escape') {
+        setShowExportMenu(false)
+        setToast(null)
+      }
+    }
+    
+    if (showExportMenu) {
+      document.addEventListener('mousedown', handleClickOutside)
+      document.addEventListener('touchstart', handleClickOutside)
+      document.addEventListener('keydown', handleEscapeKey)
+    }
+    
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('touchstart', handleClickOutside)
+      document.removeEventListener('keydown', handleEscapeKey)
+    }
+  }, [showExportMenu])
 
   const simulateScan = async () => {
     setIsScanning(true)
@@ -60,28 +90,42 @@ const PhishingMonitor = () => {
     }
   }
 
-  const handleExport = () => {
-    let result
-    switch(exportFormat) {
-      case 'pdf':
-        result = exportToPDF(filteredDomains)
-        break
-      case 'csv':
-        result = exportToCSV(filteredDomains)
-        break
-      case 'json':
-        result = exportToJSON(filteredDomains)
-        break
-      default:
-        result = exportToPDF(filteredDomains)
-    }
-    
-    if (result.success) {
-      alert(`✅ ${result.message}`)
-    } else {
-      alert(`❌ Export failed: ${result.message}`)
-    }
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type })
+    setTimeout(() => setToast(null), 4000)
+  }
+
+  const handleExport = async (format) => {
+    setIsExporting(true)
     setShowExportMenu(false)
+    
+    try {
+      let result
+      switch(format) {
+        case 'pdf':
+          result = exportToPDF(filteredDomains)
+          break
+        case 'csv':
+          result = exportToCSV(filteredDomains)
+          break
+        case 'json':
+          result = exportToJSON(filteredDomains)
+          break
+        default:
+          throw new Error('Invalid export format')
+      }
+      
+      if (result.success) {
+        showToast(`${format.toUpperCase()} exported successfully! (${filteredDomains.length} domains)`, 'success')
+      } else {
+        showToast(`Export failed: ${result.message}`, 'error')
+      }
+    } catch (error) {
+      console.error('Export error:', error)
+      showToast(`Export failed: ${error.message}`, 'error')
+    } finally {
+      setIsExporting(false)
+    }
   }
 
   return (
@@ -183,45 +227,50 @@ const PhishingMonitor = () => {
                 <option value="medium">Medium Risk</option>
                 <option value="low">Low Risk</option>
               </select>
-              <button 
-                onClick={exportReport} 
-                className="flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-medium text-sm sm:text-base shadow-md hover:shadow-lg"
-              >
-                <FileText className="w-4 h-4" />
-                <span>Export Report</span>
-              </button>
-              <div className="relative">
+
+              <div className="relative" ref={exportMenuRef}>
                 <button 
                   onClick={() => setShowExportMenu(!showExportMenu)}
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium text-sm sm:text-base shadow-md hover:shadow-lg"
+                  disabled={isExporting}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium text-sm sm:text-base shadow-md hover:shadow-lg w-full sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>Export</span>
+                  {isExporting ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  <span>{isExporting ? 'Exporting...' : 'Export'}</span>
                 </button>
-                {showExportMenu && (
-                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-200 z-10">
-                    <div className="p-2">
-                      <p className="text-xs text-gray-600 px-3 py-2 font-medium">Select Format:</p>
+                {showExportMenu && !isExporting && (
+                  <div className="absolute right-0 mt-2 w-52 sm:w-56 bg-white rounded-xl shadow-2xl border border-gray-200 z-20 overflow-hidden">
+                    <div className="p-2 sm:p-3">
+                      <div className="px-3 py-2 border-b border-gray-100 mb-1">
+                        <p className="text-xs sm:text-sm text-gray-600 font-semibold uppercase tracking-wide">Select Format:</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{filteredDomains.length} domain{filteredDomains.length !== 1 ? 's' : ''} selected</p>
+                      </div>
                       <button 
-                        onClick={() => { setExportFormat('pdf'); handleExport(); }}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-gray-100 rounded flex items-center gap-2"
+                        onClick={() => handleExport('pdf')}
+                        disabled={isExporting}
+                        className="w-full text-left px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base hover:bg-red-50 active:bg-red-100 rounded-lg flex items-center gap-2.5 sm:gap-3 transition-colors group disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <FileText className="w-4 h-4 text-red-600" />
-                        <span>PDF Report</span>
+                        <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-red-600 group-hover:scale-110 transition-transform" />
+                        <span className="font-medium text-gray-800">PDF Report</span>
                       </button>
                       <button 
-                        onClick={() => { setExportFormat('csv'); handleExport(); }}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-gray-100 rounded flex items-center gap-2"
+                        onClick={() => handleExport('csv')}
+                        disabled={isExporting}
+                        className="w-full text-left px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base hover:bg-green-50 active:bg-green-100 rounded-lg flex items-center gap-2.5 sm:gap-3 transition-colors group disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Database className="w-4 h-4 text-green-600" />
-                        <span>CSV Data</span>
+                        <Database className="w-5 h-5 sm:w-6 sm:h-6 text-green-600 group-hover:scale-110 transition-transform" />
+                        <span className="font-medium text-gray-800">CSV Data</span>
                       </button>
                       <button 
-                        onClick={() => { setExportFormat('json'); handleExport(); }}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-gray-100 rounded flex items-center gap-2"
+                        onClick={() => handleExport('json')}
+                        disabled={isExporting}
+                        className="w-full text-left px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base hover:bg-blue-50 active:bg-blue-100 rounded-lg flex items-center gap-2.5 sm:gap-3 transition-colors group disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <FileText className="w-4 h-4 text-blue-600" />
-                        <span>JSON Data</span>
+                        <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600 group-hover:scale-110 transition-transform" />
+                        <span className="font-medium text-gray-800">JSON Data</span>
                       </button>
                     </div>
                   </div>
@@ -303,6 +352,38 @@ const PhishingMonitor = () => {
           </p>
         </div>
       </main>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 animate-slide-up">
+          <div className={`flex items-start gap-3 p-4 rounded-xl shadow-2xl border-2 backdrop-blur-sm ${
+            toast.type === 'success' 
+              ? 'bg-green-50 border-green-500 text-green-900' 
+              : 'bg-red-50 border-red-500 text-red-900'
+          }`}>
+            <div className="flex-shrink-0 mt-0.5">
+              {toast.type === 'success' ? (
+                <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6 text-green-600" />
+              ) : (
+                <XCircle className="w-5 h-5 sm:w-6 sm:h-6 text-red-600" />
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm sm:text-base font-semibold mb-0.5">
+                {toast.type === 'success' ? 'Export Successful!' : 'Export Failed'}
+              </p>
+              <p className="text-xs sm:text-sm opacity-90 break-words">{toast.message}</p>
+            </div>
+            <button 
+              onClick={() => setToast(null)}
+              className="flex-shrink-0 text-gray-500 hover:text-gray-700 transition mt-0.5"
+              aria-label="Close"
+            >
+              <XCircle className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
